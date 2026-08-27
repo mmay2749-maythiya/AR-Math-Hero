@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AR Math Hero - การบวก ลบ คูณ หาร</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&family=Fredoka+One&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- MediaPipe Hands & Camera Utils -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            background: #0f172a;
+            color: #f8fafc;
+        }
+        .font-math {
+            font-family: 'Fredoka One', cursive, 'Prompt', sans-serif;
+        }
+        /* Custom Glassmorphism */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        /* Mirrored Camera View for Natural AR */
+        .mirror-x {
+            transform: scaleX(-1);
+        }
+        /* Pulse & Glow Animations */
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 15px rgba(59, 130, 246, 0.5); }
+            50% { box-shadow: 0 0 30px rgba(147, 51, 234, 0.8); }
+        }
+        .glow-active {
+            animation: pulse-glow 2s infinite;
+        }
+        /* Progress Circle Animation */
+        .timer-svg circle {
+            transition: stroke-dashoffset 0.1s linear;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full flex flex-col items-center justify-center overflow-x-hidden relative">
+
+    <!-- COVER / START SCREEN -->
+    <div id="startScreen" class="w-full min-h-screen flex flex-col items-center justify-between p-4 md:p-8 bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 relative z-20">
+        
+        <!-- Decorative Floating Elements -->
+        <div class="absolute inset-0 overflow-hidden pointer-events-none opacity-20">
+            <div class="absolute top-10 left-10 text-6xl text-yellow-300 font-math animate-bounce">+</div>
+            <div class="absolute top-1/4 right-12 text-7xl text-pink-400 font-math animate-pulse">-</div>
+            <div class="absolute bottom-1/3 left-16 text-8xl text-cyan-300 font-math animate-spin" style="animation-duration: 15s;">×</div>
+            <div class="absolute bottom-12 right-20 text-7xl text-emerald-400 font-math animate-bounce" style="animation-delay: 1s;">÷</div>
+        </div>
+
+        <!-- Header Banner -->
+        <header class="w-full max-w-4xl text-center mt-4">
+            <div class="inline-block bg-gradient-to-r from-amber-400 via-pink-500 to-purple-500 text-transparent bg-clip-text">
+                <h1 class="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight font-math drop-shadow-lg">
+                    AR MATH HERO
+                </h1>
+            </div>
+            <p class="text-lg sm:text-2xl text-yellow-300 font-semibold mt-2">
+                เกมคณิตศาสตร์ AR: การบวก ลบ คูณ หาร (ป.3)
+            </p>
+            <span class="inline-flex items-center gap-2 px-3 py-1 mt-3 bg-purple-900/60 border border-purple-400/40 rounded-full text-xs sm:text-sm text-purple-200">
+                <i class="fa-solid fa-hand-sparkles text-amber-300"></i> ตรวจจับฝ่ามือด้วยกล้องเพื่อตอบคำถาม
+            </span>
+        </header>
+
+        <!-- Main Form & Setup Card -->
+        <main class="w-full max-w-lg glass-panel p-6 sm:p-8 rounded-3xl shadow-2xl my-6 flex flex-col gap-5 border border-white/20">
+            <!-- Player Name -->
+            <div>
+                <label class="block text-sm sm:text-base font-semibold text-slate-200 mb-2">
+                    <i class="fa-solid fa-user-ninja text-cyan-400 mr-2"></i> ชื่อผู้เล่น (กรุณากรอกเพื่อบันทึกคะแนน):
+                </label>
+                <input type="text" id="playerNameInput" placeholder="พิมพ์ชื่อนักเรียนที่นี่..." 
+                    class="w-full px-4 py-3 bg-slate-800/80 border border-slate-600 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/30 text-lg transition">
+            </div>
+
+            <!-- Difficulty Selection -->
+            <div>
+                <label class="block text-sm sm:text-base font-semibold text-slate-200 mb-2">
+                    <i class="fa-solid fa-layer-group text-yellow-400 mr-2"></i> เลือกระดับความยาก (20 ข้อ):
+                </label>
+                <div class="grid grid-cols-3 gap-3">
+                    <button type="button" onclick="selectDifficulty('easy')" id="btnEasy" class="diff-btn active py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-emerald-600 border-emerald-400 text-white shadow-lg shadow-emerald-900/40">
+                        <i class="fa-solid fa-face-smile block mb-1 text-lg"></i> ง่าย
+                    </button>
+                    <button type="button" onclick="selectDifficulty('medium')" id="btnMedium" class="diff-btn py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-slate-800 border-slate-600 text-slate-300 hover:border-yellow-400">
+                        <i class="fa-solid fa-face-meh block mb-1 text-lg"></i> ปานกลาง
+                    </button>
+                    <button type="button" onclick="selectDifficulty('hard')" id="btnHard" class="diff-btn py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-slate-800 border-slate-600 text-slate-300 hover:border-rose-400">
+                        <i class="fa-solid fa-face-fire block mb-1 text-lg"></i> ยาก
+                    </button>
+                </div>
+            </div>
+
+            <!-- Start Game Buttons -->
+            <div class="flex flex-col gap-3 mt-2">
+                <button onclick="startGame(true)" class="w-full py-4 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-extrabold text-xl rounded-2xl shadow-xl transition hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-3">
+                    <i class="fa-solid fa-camera text-yellow-300 text-2xl"></i> เริ่มเล่นด้วยกล้อง AR (ฝ่ามือ)
+                </button>
+
+                <button onclick="startGame(false)" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-2xl border border-slate-600 transition flex items-center justify-center gap-2 text-sm sm:text-base">
+                    <i class="fa-solid fa-hand-pointer text-cyan-400"></i> เล่นแบบสัมผัส / คลิกจอ (ไม่มีกล้อง)
+                </button>
+            </div>
+
+            <!-- Leaderboard Button -->
+            <button onclick="toggleLeaderboardModal(true)" class="text-yellow-400 hover:text-yellow-300 text-sm font-semibold flex items-center justify-center gap-2 mt-1">
+                <i class="fa-solid fa-trophy"></i> ดูอันดับผู้เล่นสูงสุด 10 อันดับแรก
+            </button>
+        </main>
+
+        <!-- Footer / Credits -->
+        <footer class="w-full max-w-4xl text-center pb-2">
+            <div class="glass-card inline-block px-6 py-2.5 rounded-full border border-yellow-400/30">
+                <p class="text-xs sm:text-sm text-yellow-200 font-medium">
+                    <i class="fa-solid fa-award text-amber-400 mr-1.5"></i> ผู้จัดทำ: <span class="font-bold text-white">ครู เมธิยา นามวงค์</span> | โรงเรียนบ้านดอน
+                </p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- GAMEPLAY SCREEN -->
+    <div id="gameScreen" class="hidden fixed inset-0 w-full h-full bg-slate-950 z-10 flex flex-col justify-between overflow-hidden">
+        
+        <!-- Video Feed (Background for AR) -->
+        <div class="absolute inset-0 w-full h-full z-0 overflow-hidden bg-black">
+            <video id="webcamVideo" class="w-full h-full object-cover mirror-x" playsinline></video>
+            <canvas id="arCanvas" class="absolute inset-0 w-full h-full object-cover mirror-x pointer-events-none"></canvas>
+            <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/70 pointer-events-none"></div>
+        </div>
+
+        <!-- TOP HUD BAR -->
+        <header class="relative z-10 w-full p-4 flex items-center justify-between glass-panel border-b border-white/10">
+            <!-- Left Info: Question Counter & Score -->
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600/90 text-white font-bold px-4 py-2 rounded-2xl border border-indigo-400 text-sm sm:text-base flex items-center gap-2 shadow">
+                    <i class="fa-solid fa-list-check text-yellow-300"></i>
+                    <span>ข้อที่ <span id="currentQuestionNum" class="text-yellow-300 font-extrabold text-lg">1</span> / 20</span>
+                </div>
+                <div class="bg-emerald-600/90 text-white font-bold px-4 py-2 rounded-2xl border border-emerald-400 text-sm sm:text-base flex items-center gap-2 shadow">
+                    <i class="fa-solid fa-star text-yellow-300"></i>
+                    <span>คะแนน <span id="currentScore" class="text-yellow-300 font-extrabold text-lg">0</span></span>
+                </div>
+            </div>
+
+            <!-- Player Tag -->
+            <div class="hidden sm:flex items-center gap-2 bg-slate-800/80 px-4 py-2 rounded-2xl border border-slate-600 text-xs sm:text-sm">
+                <i class="fa-solid fa-circle-user text-cyan-400"></i>
+                <span id="playerDisplayTag" class="font-semibold text-slate-200">ผู้เล่น</span>
+            </div>
+
+            <!-- Exit / Sound Buttons -->
+            <div class="flex items-center gap-2">
+                <button onclick="toggleAudio()" id="audioToggleBtn" class="w-10 h-10 rounded-full bg-slate-800/90 border border-slate-600 text-yellow-400 hover:bg-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-volume-high"></i>
+                </button>
+                <button onclick="confirmExitGame()" class="w-10 h-10 rounded-full bg-rose-600/90 border border-rose-400 text-white hover:bg-rose-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- CENTER QUESTION CONTAINER -->
+        <main class="relative z-10 w-full px-4 flex-1 flex flex-col justify-between py-4">
+            
+            <!-- Question Box & 15s Timer -->
+            <div class="w-full max-w-2xl mx-auto flex flex-col items-center">
+                <!-- Question Card -->
+                <div class="w-full glass-panel p-5 sm:p-7 rounded-3xl shadow-2xl border-2 border-indigo-400/40 text-center relative overflow-hidden backdrop-blur-md">
+                    <div class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-cyan-300 mb-1">
+                        โจทย์คณิตศาสตร์ (<span id="diffDisplay">ระดับง่าย</span>)
+                    </div>
+                    <div id="questionText" class="text-4xl sm:text-6xl font-extrabold text-white font-math tracking-wide drop-shadow-md py-2">
+                        8 × 7 = ?
+                    </div>
+
+                    <!-- 15s Timer Bar -->
+                    <div class="w-full bg-slate-800/90 h-3.5 rounded-full overflow-hidden border border-slate-600/80 mt-3 p-0.5">
+                        <div id="timerProgressBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full transition-all duration-100 ease-linear" style="width: 100%;"></div>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-slate-300 mt-1 font-semibold px-1">
+                        <span><i class="fa-regular fa-clock text-yellow-400 mr-1"></i> เวลาตอบ 15 วินาที</span>
+                        <span id="timerText" class="text-yellow-300 font-bold">15.0s</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dynamic AR Detection Status Badge -->
+            <div id="arStatusBadge" class="self-center my-2 px-4 py-1.5 bg-slate-900/80 border border-cyan-500/50 rounded-full text-cyan-300 text-xs sm:text-sm font-medium flex items-center gap-2 shadow">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+                <span id="arStatusText">กำลังเตรียมกล้องตรวจจับฝ่ามือ...</span>
+            </div>
+
+            <!-- AR ANSWER CHOICES (LEFT / RIGHT) -->
+            <div class="w-full max-w-4xl mx-auto grid grid-cols-2 gap-4 sm:gap-8 mb-4">
+                
+                <!-- LEFT ANSWER CARD (OPTION A) -->
+                <div id="cardLeft" onclick="selectAnswer('L')" class="glass-panel p-6 sm:p-8 rounded-3xl border-4 border-cyan-400/50 hover:border-cyan-400 flex flex-col items-center justify-center cursor-pointer transition-all transform hover:scale-105 active:scale-95 relative overflow-hidden group min-h-[140px] sm:min-h-[180px]">
+                    <!-- Palm Zone Indicator -->
+                    <div class="absolute top-3 left-3 flex items-center gap-1 text-xs text-cyan-300 font-bold bg-cyan-950/70 px-3 py-1 rounded-full border border-cyan-500/30">
+                        <i class="fa-solid fa-hand-back-fist"></i> ฝ่ามือซ้าย [A]
+                    </div>
+                    <!-- Answer Text -->
+                    <div id="answerLeftText" class="text-4xl sm:text-6xl font-extrabold text-white font-math drop-shadow-lg group-hover:text-cyan-300 transition-colors">
+                        56
+                    </div>
+                    <!-- Progress Overlay when Hand is Hovering -->
+                    <div id="fillLeft" class="absolute bottom-0 left-0 h-2 bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-75" style="width: 0%;"></div>
+                </div>
+
+                <!-- RIGHT ANSWER CARD (OPTION B) -->
+                <div id="cardRight" onclick="selectAnswer('R')" class="glass-panel p-6 sm:p-8 rounded-3xl border-4 border-purple-400/50 hover:border-purple-400 flex flex-col items-center justify-center cursor-pointer transition-all transform hover:scale-105 active:scale-95 relative overflow-hidden group min-h-[140px] sm:min-h-[180px]">
+                    <!-- Palm Zone Indicator -->
+                    <div class="absolute top-3 right-3 flex items-center gap-1 text-xs text-purple-300 font-bold bg-purple-950/70 px-3 py-1 rounded-full border border-purple-500/30">
+                        ฝ่ามือขวา [B] <i class="fa-solid fa-hand-back-fist"></i>
+                    </div>
+                    <!-- Answer Text -->
+                    <div id="answerRightText" class="text-4xl sm:text-6xl font-extrabold text-white font-math drop-shadow-lg group-hover:text-purple-300 transition-colors">
+                        48
+                    </div>
+                    <!-- Progress Overlay when Hand is Hovering -->
+                    <div id="fillRight" class="absolute bottom-0 right-0 h-2 bg-gradient-to-l from-purple-400 to-pink-500 transition-all duration-75" style="width: 0%;"></div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- RESULT / GAME OVER SCREEN -->
+    <div id="resultScreen" class="hidden fixed inset-0 w-full h-full bg-slate-950/95 z-30 flex flex-col items-center justify-center p-4 sm:p-8 overflow-y-auto">
+        <div class="w-full max-w-lg glass-panel p-6 sm:p-8 rounded-3xl border border-white/20 text-center shadow-2xl relative my-auto">
+            
+            <div class="w-20 h-20 bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-950 rounded-full flex items-center justify-center text-4xl mx-auto mb-4 shadow-xl border-4 border-yellow-200 animate-bounce">
+                <i class="fa-solid fa-trophy"></i>
+            </div>
+
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-white font-math mb-1">จบการแข่งขัน!</h2>
+            <p class="text-slate-300 text-sm mb-6">สรุปผลคะแนนการทดสอบคณิตศาสตร์ 20 ข้อ</p>
+
+            <!-- Score Stats Grid -->
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-slate-800/80 border border-slate-700 p-4 rounded-2xl">
+                    <div class="text-xs text-slate-400 mb-1">คะแนนที่ได้</div>
+                    <div class="text-3xl sm:text-4xl font-extrabold text-yellow-400 font-math">
+                        <span id="finalScore">0</span> <span class="text-lg font-normal text-slate-300">/ 20</span>
+                    </div>
+                </div>
+                <div class="bg-slate-800/80 border border-slate-700 p-4 rounded-2xl">
+                    <div class="text-xs text-slate-400 mb-1">ความแม่นยำ</div>
+                    <div id="finalAccuracy" class="text-3xl sm:text-4xl font-extrabold text-emerald-400 font-math">
+                        0%
+                    </div>
+                </div>
+            </div>
+
+            <!-- Player Name Badge -->
+            <div class="bg-indigo-950/80 border border-indigo-500/40 p-3 rounded-xl mb-6 flex items-center justify-between text-sm">
+                <span class="text-slate-300"><i class="fa-solid fa-user text-indigo-400 mr-2"></i> ผู้เล่น:</span>
+                <span id="resultPlayerName" class="font-bold text-white">นักเรียน</span>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col gap-3">
+                <button onclick="restartGame()" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-extrabold text-lg rounded-2xl shadow-lg transition">
+                    <i class="fa-solid fa-rotate-right mr-2"></i> เล่นอีกครั้ง
+                </button>
+                <button onclick="toggleLeaderboardModal(true)" class="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-2xl transition">
+                    <i class="fa-solid fa-ranking-star mr-2"></i> ตารางคะแนนสูงสุด 10 อันดับ
+                </button>
+                <button onclick="returnToHome()" class="w-full py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-2xl transition">
+                    <i class="fa-solid fa-house mr-2"></i> กลับหน้าแรก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- LEADERBOARD MODAL -->
+    <div id="leaderboardModal" class="hidden fixed inset-0 w-full h-full bg-slate-950/80 backdrop-blur-md z-40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md glass-panel p-6 rounded-3xl border border-white/20 shadow-2xl flex flex-col max-h-[85vh]">
+            
+            <div class="flex items-center justify-between border-b border-slate-700/80 pb-4 mb-4">
+                <div class="flex items-center gap-2 text-yellow-400 font-bold text-xl">
+                    <i class="fa-solid fa-trophy text-2xl"></i>
+                    <span>อันดับผู้เล่นสูงสุด 10 อันดับ</span>
+                </div>
+                <button onclick="toggleLeaderboardModal(false)" class="text-slate-400 hover:text-white text-xl">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Leaderboard Table -->
+            <div class="flex-1 overflow-y-auto pr-1">
+                <div id="leaderboardList" class="flex flex-col gap-2">
+                    <!-- Dynamic items will be injected here -->
+                </div>
+            </div>
+
+            <button onclick="toggleLeaderboardModal(false)" class="w-full mt-4 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition">
+                ปิดหน้าต่าง
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* -------------------------------------------------------------
+           GLOBAL STATE & VARIABLES
+        ------------------------------------------------------------- */
+        let state = {
+            playerName: "นักเรียน",
+            difficulty: "easy", // 'easy', 'medium', 'hard'
+            useCamera: true,
+            currentQuestionIndex: 0,
+            totalQuestions: 20,
+            score: 0,
+            questions: [],
+            timeLeft: 15.0,
+            timerInterval: null,
+            handHoldDuration: 0,
+            targetHoldTime: 1.0, // seconds hand must stay in box to select
+            selectedHandSide: null, // 'L' or 'R'
+            isProcessingAnswer: false,
+            soundEnabled: true,
+            cameraStream: null,
+            hands: null,
+            cameraUtils: null
+        };
+
+        /* Sound Effects using Web Audio API */
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (!state.soundEnabled || !audioCtx) return;
+            try {
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'correct') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.2); // A5
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now); // A3
+                    osc.frequency.setValueAtTime(146.83, now + 0.15); // D3
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } else if (type === 'tick') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                } else if (type === 'fanfare') {
+                    // Win chime
+                    [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(freq, now + i * 0.1);
+                        g.gain.setValueAtTime(0.2, now + i * 0.1);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.3);
+                        o.start(now + i * 0.1);
+                        o.stop(now + i * 0.1 + 0.3);
+                    });
+                }
+            } catch (e) {
+                console.log("Audio play error:", e);
+            }
+        }
+
+        function toggleAudio() {
+            state.soundEnabled = !state.soundEnabled;
+            const btn = document.getElementById('audioToggleBtn');
+            btn.innerHTML = state.soundEnabled ? 
+                '<i class="fa-solid fa-volume-high"></i>' : 
+                '<i class="fa-solid fa-volume-xmark text-slate-500"></i>';
+        }
+
+        /* -------------------------------------------------------------
+           DIFFICULTY & QUESTION GENERATOR (20 Questions)
+           Operations: Addition (+), Subtraction (-), Multiplication (×), Division (÷)
+        ------------------------------------------------------------- */
+        function selectDifficulty(diff) {
+            state.difficulty = diff;
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                btn.className = "diff-btn py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-500";
+            });
+            
+            const selectedBtn = document.getElementById('btn' + diff.charAt(0).toUpperCase() + diff.slice(1));
+            if (diff === 'easy') {
+                selectedBtn.className = "diff-btn active py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-emerald-600 border-emerald-400 text-white shadow-lg shadow-emerald-900/40";
+            } else if (diff === 'medium') {
+                selectedBtn.className = "diff-btn active py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-amber-600 border-amber-400 text-white shadow-lg shadow-amber-900/40";
+            } else {
+                selectedBtn.className = "diff-btn active py-3 px-2 rounded-2xl border-2 font-bold text-sm sm:text-base transition-all bg-rose-600 border-rose-400 text-white shadow-lg shadow-rose-900/40";
+            }
+        }
+
+        function generateQuestions(count = 20, difficulty = 'easy') {
+            const list = [];
+            const ops = ['+', '-', '×', '÷'];
+
+            for (let i = 0; i < count; i++) {
+                const op = ops[Math.floor(Math.random() * ops.length)];
+                let num1, num2, answer;
+
+                if (difficulty === 'easy') {
+                    if (op === '+') {
+                        num1 = Math.floor(Math.random() * 20) + 1;
+                        num2 = Math.floor(Math.random() * 20) + 1;
+                        answer = num1 + num2;
+                    } else if (op === '-') {
+                        num1 = Math.floor(Math.random() * 20) + 10;
+                        num2 = Math.floor(Math.random() * num1) + 1;
+                        answer = num1 - num2;
+                    } else if (op === '×') {
+                        num1 = Math.floor(Math.random() * 9) + 2;
+                        num2 = Math.floor(Math.random() * 9) + 1;
+                        answer = num1 * num2;
+                    } else { // ÷
+                        num2 = Math.floor(Math.random() * 8) + 2;
+                        answer = Math.floor(Math.random() * 9) + 1;
+                        num1 = num2 * answer;
+                    }
+                } else if (difficulty === 'medium') {
+                    if (op === '+') {
+                        num1 = Math.floor(Math.random() * 50) + 10;
+                        num2 = Math.floor(Math.random() * 50) + 10;
+                        answer = num1 + num2;
+                    } else if (op === '-') {
+                        num1 = Math.floor(Math.random() * 80) + 20;
+                        num2 = Math.floor(Math.random() * (num1 - 5)) + 5;
+                        answer = num1 - num2;
+                    } else if (op === '×') {
+                        num1 = Math.floor(Math.random() * 12) + 2;
+                        num2 = Math.floor(Math.random() * 10) + 2;
+                        answer = num1 * num2;
+                    } else { // ÷
+                        num2 = Math.floor(Math.random() * 10) + 2;
+                        answer = Math.floor(Math.random() * 12) + 2;
+                        num1 = num2 * answer;
+                    }
+                } else { // hard
+                    if (op === '+') {
+                        num1 = Math.floor(Math.random() * 150) + 50;
+                        num2 = Math.floor(Math.random() * 150) + 50;
+                        answer = num1 + num2;
+                    } else if (op === '-') {
+                        num1 = Math.floor(Math.random() * 200) + 100;
+                        num2 = Math.floor(Math.random() * (num1 - 20)) + 10;
+                        answer = num1 - num2;
+                    } else if (op === '×') {
+                        num1 = Math.floor(Math.random() * 15) + 3;
+                        num2 = Math.floor(Math.random() * 12) + 3;
+                        answer = num1 * num2;
+                    } else { // ÷
+                        num2 = Math.floor(Math.random() * 12) + 3;
+                        answer = Math.floor(Math.random() * 15) + 2;
+                        num1 = num2 * answer;
+                    }
+                }
+
+                // Generate distractor answer (wrong option)
+                let distractor;
+                do {
+                    const offset = (Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? 1 : -1);
+                    distractor = Math.max(0, answer + offset);
+                } while (distractor === answer);
+
+                // Randomize Left vs Right placement for answer
+                const isCorrectOnLeft = Math.random() < 0.5;
+
+                list.push({
+                    text: `${num1} ${op} ${num2} = ?`,
+                    correctAnswer: answer,
+                    leftVal: isCorrectOnLeft ? answer : distractor,
+                    rightVal: isCorrectOnLeft ? distractor : answer,
+                    correctSide: isCorrectOnLeft ? 'L' : 'R'
+                });
+            }
+
+            return list;
+        }
+
+        /* -------------------------------------------------------------
+           GAME LIFECYCLE MANAGEMENT
+        ------------------------------------------------------------- */
+        function startGame(useCamera) {
+            const nameInput = document.getElementById('playerNameInput').value.trim();
+            state.playerName = nameInput.length > 0 ? nameInput : "นักเรียนนิรนาม";
+            state.useCamera = useCamera;
+            state.currentQuestionIndex = 0;
+            state.score = 0;
+            state.isProcessingAnswer = false;
+            state.questions = generateQuestions(state.totalQuestions, state.difficulty);
+
+            // UI updates
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('resultScreen').classList.add('hidden');
+            
+            document.getElementById('playerDisplayTag').innerText = state.playerName;
+            document.getElementById('currentScore').innerText = "0";
+
+            const diffText = state.difficulty === 'easy' ? 'ง่าย' : (state.difficulty === 'medium' ? 'ปานกลาง' : 'ยาก');
+            document.getElementById('diffDisplay').innerText = `ระดับ${diffText}`;
+
+            if (useCamera) {
+                initCameraAndAR();
+            } else {
+                document.getElementById('arStatusBadge').classList.add('hidden');
+                document.getElementById('webcamVideo').classList.add('hidden');
+            }
+
+            loadQuestion(0);
+        }
+
+        function loadQuestion(index) {
+            if (index >= state.totalQuestions) {
+                endGame();
+                return;
+            }
+
+            state.currentQuestionIndex = index;
+            state.isProcessingAnswer = false;
+            state.handHoldDuration = 0;
+
+            const q = state.questions[index];
+
+            document.getElementById('currentQuestionNum').innerText = index + 1;
+            document.getElementById('questionText').innerText = q.text;
+            document.getElementById('answerLeftText').innerText = q.leftVal;
+            document.getElementById('answerRightText').innerText = q.rightVal;
+
+            // Reset Card Styles
+            resetCardStyles();
+
+            // Start 15-second timer
+            startTimer(15.0);
+        }
+
+        function resetCardStyles() {
+            const cardL = document.getElementById('cardLeft');
+            const cardR = document.getElementById('cardRight');
+            const fillL = document.getElementById('fillLeft');
+            const fillR = document.getElementById('fillRight');
+
+            cardL.className = "glass-panel p-6 sm:p-8 rounded-3xl border-4 border-cyan-400/50 hover:border-cyan-400 flex flex-col items-center justify-center cursor-pointer transition-all transform hover:scale-105 active:scale-95 relative overflow-hidden group min-h-[140px] sm:min-h-[180px]";
+            cardR.className = "glass-panel p-6 sm:p-8 rounded-3xl border-4 border-purple-400/50 hover:border-purple-400 flex flex-col items-center justify-center cursor-pointer transition-all transform hover:scale-105 active:scale-95 relative overflow-hidden group min-h-[140px] sm:min-h-[180px]";
+
+            fillL.style.width = '0%';
+            fillR.style.width = '0%';
+        }
+
+        /* Timer Handler */
+        function startTimer(seconds) {
+            clearInterval(state.timerInterval);
+            state.timeLeft = seconds;
+            updateTimerUI();
+
+            const startTime = Date.now();
+            const totalMs = seconds * 1000;
+
+            state.timerInterval = setInterval(() => {
+                const elapsed = Date.now() - startTime;
+                state.timeLeft = Math.max(0, (totalMs - elapsed) / 1000);
+                updateTimerUI();
+
+                if (state.timeLeft <= 0) {
+                    clearInterval(state.timerInterval);
+                    handleTimeout();
+                }
+            }, 100);
+        }
+
+        function updateTimerUI() {
+            const pct = (state.timeLeft / 15.0) * 100;
+            const bar = document.getElementById('timerProgressBar');
+            const text = document.getElementById('timerText');
+
+            bar.style.width = `${pct}%`;
+            text.innerText = `${state.timeLeft.toFixed(1)}s`;
+
+            if (state.timeLeft < 4.0) {
+                bar.className = "h-full bg-rose-500 rounded-full transition-all duration-100 ease-linear animate-pulse";
+            } else {
+                bar.className = "h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 rounded-full transition-all duration-100 ease-linear";
+            }
+        }
+
+        function handleTimeout() {
+            if (state.isProcessingAnswer) return;
+            state.isProcessingAnswer = true;
+            playSound('wrong');
+
+            // Show correct answer highlighting
+            const q = state.questions[state.currentQuestionIndex];
+            const correctCard = q.correctSide === 'L' ? document.getElementById('cardLeft') : document.getElementById('cardRight');
+            correctCard.classList.add('bg-emerald-600/60', 'border-emerald-400');
+
+            setTimeout(() => {
+                loadQuestion(state.currentQuestionIndex + 1);
+            }, 1200);
+        }
+
+        /* -------------------------------------------------------------
+           ANSWER SELECTION LOGIC (Touch & AR Palm Detection)
+        ------------------------------------------------------------- */
+        function selectAnswer(side) {
+            if (state.isProcessingAnswer) return;
+            state.isProcessingAnswer = true;
+            clearInterval(state.timerInterval);
+
+            const q = state.questions[state.currentQuestionIndex];
+            const isCorrect = (side === q.correctSide);
+
+            const cardL = document.getElementById('cardLeft');
+            const cardR = document.getElementById('cardRight');
+            const targetCard = side === 'L' ? cardL : cardR;
+
+            if (isCorrect) {
+                state.score += 1;
+                document.getElementById('currentScore').innerText = state.score;
+                playSound('correct');
+                targetCard.className = "glass-panel p-6 sm:p-8 rounded-3xl border-4 border-emerald-400 bg-emerald-600/70 text-white flex flex-col items-center justify-center relative overflow-hidden shadow-2xl scale-105 transition-all";
+            } else {
+                playSound('wrong');
+                targetCard.className = "glass-panel p-6 sm:p-8 rounded-3xl border-4 border-rose-500 bg-rose-600/70 text-white flex flex-col items-center justify-center relative overflow-hidden shadow-2xl scale-95 transition-all";
+                
+                // Highlight correct one
+                const correctCard = q.correctSide === 'L' ? cardL : cardR;
+                correctCard.className = "glass-panel p-6 sm:p-8 rounded-3xl border-4 border-emerald-400 bg-emerald-700/50 flex flex-col items-center justify-center relative overflow-hidden transition-all";
+            }
+
+            // Smooth Delay before next question
+            setTimeout(() => {
+                loadQuestion(state.currentQuestionIndex + 1);
+            }, 1200);
+        }
+
+        /* -------------------------------------------------------------
+           MEDIAPIPE HAND TRACKING & AR SELECTION ENGINE
+        ------------------------------------------------------------- */
+        async function initCameraAndAR() {
+            const videoElement = document.getElementById('webcamVideo');
+            const statusText = document.getElementById('arStatusText');
+
+            try {
+                // Initialize MediaPipe Hands
+                const hands = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+                });
+
+                hands.setOptions({
+                    maxNumHands: 2,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.6,
+                    minTrackingConfidence: 0.6
+                });
+
+                hands.onResults(onHandResults);
+
+                // Setup Camera
+                const camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await hands.send({ image: videoElement });
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                await camera.start();
+                state.cameraStream = camera;
+                statusText.innerText = "กล้องพร้อมใช้งาน: ชูฝ่ามือซ้าย/ขวาเพื่อเลือกคำตอบ";
+                statusText.parentElement.className = "self-center my-2 px-4 py-1.5 bg-emerald-950/80 border border-emerald-500/50 rounded-full text-emerald-300 text-xs sm:text-sm font-medium flex items-center gap-2 shadow";
+
+            } catch (err) {
+                console.error("Camera Init Error:", err);
+                statusText.innerText = "ไม่สามารถเปิดกล้องได้ (สลับเป็นระบบสัมผัส)";
+                statusText.parentElement.className = "self-center my-2 px-4 py-1.5 bg-amber-950/80 border border-amber-500/50 rounded-full text-amber-300 text-xs sm:text-sm font-medium flex items-center gap-2 shadow";
+            }
+        }
+
+        function onHandResults(results) {
+            if (state.isProcessingAnswer) return;
+
+            const canvas = document.getElementById('arCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Match Canvas dimension with container
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            let detectedSide = null;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const landmarks of results.multiHandLandmarks) {
+                    // Index finger tip (landmark 8) or Palm Center (landmark 9)
+                    const palmX = landmarks[9].x; // 0.0 to 1.0 (Mirrored feed)
+                    const palmY = landmarks[9].y;
+
+                    const screenX = (1 - palmX) * canvas.width; // Flip X for mirrored UI
+                    const screenY = palmY * canvas.height;
+
+                    // Draw AR Glow Circle on detected Palm
+                    ctx.beginPath();
+                    ctx.arc(screenX, screenY, 24, 0, 2 * Math.PI);
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.4)';
+                    ctx.fill();
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.stroke();
+
+                    // Check if Palm is on Left Zone or Right Zone
+                    if (palmX > 0.55) { // Video is mirrored: landmark x > 0.55 corresponds to Left UI side
+                        detectedSide = 'L';
+                    } else if (palmX < 0.45) { // Right UI side
+                        detectedSide = 'R';
+                    }
+                }
+            }
+
+            // Handle Hold-to-Select Logic
+            const fillL = document.getElementById('fillLeft');
+            const fillR = document.getElementById('fillRight');
+
+            if (detectedSide) {
+                state.handHoldDuration += 0.08; // frame step increment
+                const pct = Math.min(100, (state.handHoldDuration / state.targetHoldTime) * 100);
+
+                if (detectedSide === 'L') {
+                    fillL.style.width = `${pct}%`;
+                    fillR.style.width = '0%';
+                } else {
+                    fillR.style.width = `${pct}%`;
+                    fillL.style.width = '0%';
+                }
+
+                if (state.handHoldDuration >= state.targetHoldTime) {
+                    selectAnswer(detectedSide);
+                }
+            } else {
+                state.handHoldDuration = Math.max(0, state.handHoldDuration - 0.1);
+                fillL.style.width = '0%';
+                fillR.style.width = '0%';
+            }
+        }
+
+        /* -------------------------------------------------------------
+           GAME OVER & LEADERBOARD SYSTEM
+        ------------------------------------------------------------- */
+        function endGame() {
+            clearInterval(state.timerInterval);
+
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('resultScreen').classList.remove('hidden');
+
+            document.getElementById('finalScore').innerText = state.score;
+            document.getElementById('resultPlayerName').innerText = state.playerName;
+
+            const accuracy = Math.round((state.score / state.totalQuestions) * 100);
+            document.getElementById('finalAccuracy').innerText = `${accuracy}%`;
+
+            // Trigger Confetti Celebration for good score
+            if (accuracy >= 60 && typeof confetti === 'function') {
+                confetti({
+                    particleCount: 120,
+                    spread: 80,
+                    origin: { y: 0.6 }
+                });
+                playSound('fanfare');
+            }
+
+            // Save player score into real leaderboard
+            saveScoreToLeaderboard(state.playerName, state.score, state.difficulty);
+        }
+
+        function saveScoreToLeaderboard(name, score, difficulty) {
+            const storageKey = 'ar_math_leaderboard';
+            let records = [];
+
+            try {
+                const existing = localStorage.getItem(storageKey);
+                if (existing) {
+                    records = JSON.parse(existing);
+                }
+            } catch (e) {
+                console.log("LocalStorage access error:", e);
+            }
+
+            // Add new entry
+            records.push({
+                name: name,
+                score: score,
+                difficulty: difficulty,
+                date: new Date().toLocaleDateString('th-TH', { month: 'short', day: 'numeric' })
+            });
+
+            // Sort by score descending
+            records.sort((a, b) => b.score - a.score);
+
+            // Keep top 10 real players
+            records = records.slice(0, 10);
+
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(records));
+            } catch (e) {}
+
+            renderLeaderboard(records);
+        }
+
+        function renderLeaderboard(records = null) {
+            if (!records) {
+                try {
+                    const existing = localStorage.getItem('ar_math_leaderboard');
+                    records = existing ? JSON.parse(existing) : [];
+                } catch (e) {
+                    records = [];
+                }
+            }
+
+            const listContainer = document.getElementById('leaderboardList');
+            listContainer.innerHTML = '';
+
+            if (records.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 text-sm">
+                        ยังไม่มีข้อมูลคะแนน<br>มาเป็นผู้เล่นแรกที่ติดอันดับ!
+                    </div>
+                `;
+                return;
+            }
+
+            records.forEach((item, idx) => {
+                let badgeColor = "bg-slate-700 text-slate-300";
+                if (idx === 0) badgeColor = "bg-amber-400 text-slate-950 font-bold";
+                else if (idx === 1) badgeColor = "bg-slate-300 text-slate-950 font-bold";
+                else if (idx === 2) badgeColor = "bg-amber-700 text-white font-bold";
+
+                const row = document.createElement('div');
+                row.className = "flex items-center justify-between p-3 bg-slate-800/80 border border-slate-700 rounded-xl text-sm";
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="w-7 h-7 rounded-full ${badgeColor} flex items-center justify-center text-xs font-bold">
+                            ${idx + 1}
+                        </span>
+                        <div>
+                            <div class="font-bold text-white">${escapeHtml(item.name)}</div>
+                            <div class="text-xs text-slate-400">ระดับ${item.difficulty === 'easy' ? 'ง่าย' : (item.difficulty === 'medium' ? 'ปานกลาง' : 'ยาก')} • ${item.date}</div>
+                        </div>
+                    </div>
+                    <div class="text-yellow-400 font-extrabold font-math text-base">
+                        ${item.score} <span class="text-xs font-normal text-slate-400">ข้อ</span>
+                    </div>
+                `;
+                listContainer.appendChild(row);
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.innerText = text;
+            return div.innerHTML;
+        }
+
+        function toggleLeaderboardModal(show) {
+            const modal = document.getElementById('leaderboardModal');
+            if (show) {
+                renderLeaderboard();
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function restartGame() {
+            startGame(state.useCamera);
+        }
+
+        function returnToHome() {
+            document.getElementById('startScreen').classList.remove('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('resultScreen').classList.add('hidden');
+        }
+
+        function confirmExitGame() {
+            if (confirm("คุณต้องการออกจากเกมใช่หรือไม่?")) {
+                clearInterval(state.timerInterval);
+                returnToHome();
+            }
+        }
+
+        // Initialize Leaderboard on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            renderLeaderboard();
+        });
+    </script>
+</body>
+</html>
